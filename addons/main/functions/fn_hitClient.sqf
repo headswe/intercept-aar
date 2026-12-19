@@ -26,7 +26,8 @@ aar_hc_add = {
     }];
 };
 { _x call aar_hc_add } forEach (allUnits + vehicles);
-addMissionEventHandler ["EntityCreated", { (_this select 0) call aar_hc_add }];
+// EntityCreated passes the object itself in _this, not an array; params accepts both.
+addMissionEventHandler ["EntityCreated", { params ["_entity"]; _entity call aar_hc_add }];
 
 addMissionEventHandler ["EachFrame", {
     if (aar_hc_buffer isEqualTo [] || {diag_tickTime < aar_hc_flushAt}) exitWith {};
