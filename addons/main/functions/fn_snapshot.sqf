@@ -37,7 +37,8 @@ for "_i" from _index to _end - 1 do {
                     if (local _grp && {!(_grp getVariable ["aar_group", false])}) then { _grp call aar_fnc_registerGroup };
                 };
                 private _newGroup = if (isNull group _obj) then { "" } else { groupId group _obj };
-                private _newSide = str side _obj;
+                // The group's side: "side" of a captive unit (ACE unconscious, setCaptive) is CIV.
+                private _newSide = str ([side _obj, side group _obj] select !isNull group _obj);
                 if (_newGroup isNotEqualTo _group || _newSide isNotEqualTo _side) then {
                     _entry set [2, _newGroup];
                     _entry set [3, _newSide];

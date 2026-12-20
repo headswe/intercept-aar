@@ -439,11 +439,20 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
           for (const s of o.e) ent(s[0]).states.push([o.t, s[1], s[2], s[3], s[4], s[5], s[6], s[7]]);
           break;
         case "group": {
-          const e = ent(o.unit); e.groups.push([o.t, o.group, o.side]); if (o.orbat !== undefined) e.orbats.push([o.t, o.orbat]);
+          const e = ent(o.unit), prev = e.groups.at(-1), down = e.downs.at(-1);
+          // Recordings before 2026-12-20 took a unit's own side, which is CIV while ACE has it
+          // unconscious (captive): keep its group's side, and leave out the change back.
+          const captive = prev && prev[1] === o.group && o.side === "CIV" && prev[2] !== "CIV" && down && down[1];
+          const same = prev && prev[1] === o.group && prev[2] === o.side;
+          if (o.orbat !== undefined) e.orbats.push([o.t, o.orbat]);
           for (const k of ["radio_net", "radio_channels"]) if (o[k] !== undefined) e[k] = o[k];
+          if (captive || same) break;
+          e.groups.push([o.t, o.group, o.side]);
           groupMarker(r, o);
           r.events.push(o); break;
         }
+        // On a dedicated server the server itself connects as __SERVER__ (owner 2, no uid).
+        case "connected": case "disconnected": if (o.owner !== 2 || o.uid) r.events.push(o); break;
         case "radio_tx": {
           const k = o.unit + "|" + o.radio_id; closeTx(k, o.t);
           const x = { ...o, t0: o.t, t1: null }; r.tx.push(x); openTx.set(k, x); o.tx = x;
@@ -525,7 +534,10 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
     // Fit to where most of the action is: objects parked at the map origin or far-off strays would
     // otherwise zoom the view out to the whole map, so take the 2nd to 98th percentile of positions.
     const xs = [], ys = [];
-    for (const e of r.entities.values()) for (const s of e.states) { if (Math.abs(s[1]) < 1 && Math.abs(s[2]) < 1) continue; xs.push(s[1]); ys.push(s[2]); }
+    // Off the map (a briefing area built outside the terrain, say) doesn't count either.
+    const size = r.header.world_size > 0 ? r.header.world_size : Infinity;
+    const onMap = (x, y) => x > -100 && y > -100 && x < size + 100 && y < size + 100;
+    for (const e of r.entities.values()) for (const s of e.states) { if (Math.abs(s[1]) < 1 && Math.abs(s[2]) < 1 || !onMap(s[1], s[2])) continue; xs.push(s[1]); ys.push(s[2]); }
     let x0, y0, x1, y1;
     if (xs.length) {
       xs.sort((a, b) => a - b); ys.sort((a, b) => a - b);
