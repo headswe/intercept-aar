@@ -37,6 +37,18 @@ private _fields = [
 if (_cause isNotEqualTo "") then { _fields append ["cause", toJSON _cause] };
 
 if (_by != 0 && _by != _victim) then {
+    private _byObj = (aar_entities getOrDefault [_by, [objNull]]) select 0;
+    // Remote controlled by Zeus or the TMF admin menu: the player at the controls. The variable
+    // is cleared when control ends, so a kill credited later (ACE bleed out) may miss it.
+    private _controller = objNull;
+    {
+        private _owner = _x getVariable ["bis_fnc_moduleRemoteControl_owner", objNull];
+        if (_owner isEqualType objNull && {!isNull _owner}) exitWith { _controller = _owner };
+    } forEach ([_byObj] + crew _byObj);
+    if (!isNull _controller) then {
+        private _rc = _controller call aar_fnc_id;
+        if (_rc != 0) then { _fields append ["remote_control", toJSON _rc] };
+    };
     private _weapon = "";
     private _distance = -1;
     if (_last isNotEqualTo [] && {(_last select 0) == _killer || {(_last select 1) == _by}}) then {
@@ -45,7 +57,6 @@ if (_by != 0 && _by != _victim) then {
         if (_from isNotEqualTo []) then { _distance = _from vectorDistance ([_at, _pos] select (_at isEqualTo [])) };
     };
     if (_distance < 0) then {
-        private _byObj = (aar_entities getOrDefault [_by, [objNull]]) select 0;
         if (!isNull _byObj) then { _distance = (getPosASL _byObj) vectorDistance _pos };
     };
     if (_weapon isNotEqualTo "") then {

@@ -52,6 +52,7 @@ class CfgFunctions {
             class tmfFields {};
             class tmfLoadout {};
             class tmfGroupFields {};
+            class tmfWatch {};
             class radio {};
             class radioClient { headerType = -1; };  // sent to clients as code, so no function header
             class radioNets {};

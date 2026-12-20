@@ -311,6 +311,15 @@ for t10 in range(10, DURATION * 10):
             ev(t, "entity", id=new, kind="unit", **{"class": "B_Soldier_F"}, display="Rifleman", side="WEST", name="Bravo 1", group="Bravo", player=False, uid="", orbat=3)
             ev(t, "respawn", new=new, old=old)
             ev(t + 60, "deleted", id=old)
+    if abs(t - 320) < 0.05:   # TMF admin menu respawn wave: a new group with the marker typed in the menu
+        for k in range(3):
+            new = nid; nid += 1
+            units[new] = dict(x=X0 + k * 5, y=Y0 - 30, dir=45, alive=True, dmg=0.0, veh=0, side="WEST", group="Reinforcements")
+            west.append(new)
+            ev(t, "entity", id=new, kind="unit", **{"class": "B_Soldier_F"}, display="Rifleman", side="WEST", name=f"Reinforcements {k + 1}",
+               group="Reinforcements", player=False, uid="", loadout_faction="blu_f", role="r", role_name="Rifleman", faction="BLU_F", faction_name="NATO")
+            ev(t + 2, "group", unit=new, group="Reinforcements", side="WEST", group_short="R1", group_icon=TEX + "green_inf.paa", group_respawn=True)
+        ev(t, "leader", unit=new - 2, group="Reinforcements", side="WEST")
     # vehicle crew state for snapshots
     for uid_, vt0, vt1 in ((6, 30, 96), (7, 31, 10_000), (8, 31, 150)):
         units[uid_]["veh"] = car if vt0 <= t < vt1 else 0
@@ -333,7 +342,8 @@ for t, ms in ((239.4, 212.5), (240.1, 145.0), (88.2, 118.3)):
     ev(t, "perf_spike", frame_ms=ms, recorder_ms=round(ms * 0.01, 2), fps=round(1000 / ms, 1), units=25, entities=28)
 ev(405, "idle", idle=True)
 ev(412, "idle", idle=False)
-ev(DURATION, "end", reason="ended:END1", entities=len(units))
+ev(DURATION - 4, "end_text", title="Village secured", text="Convoy arrived at 06:12")
+ev(DURATION, "end", reason="ended:END1", entities=len(units), end_title="Village secured", end_text="Convoy arrived at 06:12")
 
 events.sort(key=lambda e: e[0])
 for t, ty, f in events:
