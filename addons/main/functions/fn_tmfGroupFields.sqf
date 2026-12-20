@@ -16,6 +16,22 @@ if (_parent isNotEqualTo -1) then { _fields append ["orbat", toJSON _parent] };
 // TMF_groupMarker: [icon texture, marker text, size texture], sometimes saved as a string.
 private _marker = _group getVariable ["TMF_groupMarker", []];
 if (_marker isEqualType "") then { _marker = if (_marker isEqualTo "") then { [] } else { parseSimpleArray _marker } };
+// Groups from TMF's respawn menu have no TMF_groupMarker; TMF keeps their marker in
+// tmf_respawn_respawnedGroupsMarkerData as [group variable, text, marker type, colour] and draws
+// them as their own ORBAT roots, so group_respawn says not to put them under a team.
+if (_marker isEqualTo []) then {
+    private _respawned = missionNamespace getVariable ["tmf_respawn_respawnedGroupsMarkerData", []];
+    if !(_respawned isEqualType []) exitWith {};
+    private _i = _respawned findIf { _x isEqualType [] && {(missionNamespace getVariable [_x param [0, "", [""]], grpNull]) isEqualTo _group} };
+    if (_i < 0) exitWith {};
+    (_respawned select _i) params ["", ["_text", "", [""]], ["_type", -1, [0]], ["_colour", -1, [0]]];
+    // The texture as TMF's respawn menu builds it (fnc_respawnGroupMarkerUpdate), with the extension.
+    private _symbol = if (_type < 0) then { "" } else { ((missionNamespace getVariable ["tmf_respawn_respawnMenuMarkers", []]) param [_type, []]) param [2, ""] };
+    private _fill = if (_colour < 0) then { "" } else { ((missionNamespace getVariable ["tmf_respawn_respawnMenuMarkerColours", []]) param [_colour, []]) param [2, ""] };
+    private _icon = if (_symbol isEqualTo "" || {_fill isEqualTo ""}) then { "" } else { "x\tmf\addons\orbat\textures\" + _fill + "_" + _symbol + ".paa" };
+    _marker = [_icon, _text, ""];
+    _fields append ["group_respawn", "true"];
+};
 if (_marker isEqualType []) then {
     _marker params [["_icon", ""], ["_short", ""], ["_size", ""]];
     if (_short isEqualType "" && {_short isNotEqualTo ""}) then { _fields append ["group_short", toJSON _short] };

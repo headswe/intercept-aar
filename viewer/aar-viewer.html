@@ -397,11 +397,13 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
     const k = groupKey(o.side, o.group);
     if (o.group_short) r.groupShort.set(k, o.group_short);
     if (o.group_icon) r.groupIcon.set(k, [o.group_icon, o.group_size || ""]);
+    // Made by TMF's respawn menu: TMF draws these as their own ORBAT roots, outside every team.
+    if (o.group_respawn) r.groupRespawn.add(k);
   }
   function parse(text, label) {
     const r = { header: {}, end: null, entities: new Map(), shots: new Map(), hits: [], kills: [], events: [], duration: 0, label,
       counts: new Map(), raw: new Map(), orbat: null, perf: [], spikes: [], idle: [], markers: new Map(), coverMaps: new Map(), buildings: [], damage: [], groupInfo: new Map(), detections: [],
-      tx: [], chat: [], nets: null, groupShort: new Map(), groupIcon: new Map() };
+      tx: [], chat: [], nets: null, groupShort: new Map(), groupIcon: new Map(), groupRespawn: new Set(), endText: null };
     const openTx = new Map();   // "unit|radio id" -> transmission still going
     const closeTx = (k, time) => { const x = openTx.get(k); if (x) { x.t1 = time; openTx.delete(k); } };
     const ent = id => {
@@ -429,7 +431,8 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
       if (!NOT_EVENTS.has(ty) && !KNOWN.has(ty)) { r.events.push(o); continue; }
       switch (o.type) {
         case "header": r.header = o; break;
-        case "end": r.end = o; r.events.push(o); break;
+        case "end": r.end = o; if (o.end_title !== undefined || o.end_text !== undefined) r.endText = { title: o.end_title || "", text: o.end_text || "" }; r.events.push(o); break;
+        case "end_text": r.endText = { title: o.title || "", text: o.text || "" }; r.events.push(o); break;
         case "entity": {
           const e = ent(o.id);
           Object.assign(e, { kind: o.kind, cls: o.class, display: o.display || o.class, side: o.side, name: o.name || o.display || o.class, group: o.group || "", player: !!o.player, uid: o.uid || "" });
@@ -454,9 +457,11 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
           const same = prev && prev[1] === o.group && prev[2] === o.side;
           if (o.orbat !== undefined) e.orbats.push([o.t, o.orbat]);
           for (const k of ["radio_net", "radio_channels"]) if (o[k] !== undefined) e[k] = o[k];
-          if (captive || same) break;
-          e.groups.push([o.t, o.group, o.side]);
+          if (captive) break;
+          // The same group again: TMF's respawn menu gives a group its marker after the unit joined.
           groupMarker(r, o);
+          if (same) break;
+          e.groups.push([o.t, o.group, o.side]);
           r.events.push(o); break;
         }
         // On a dedicated server the server itself connects as __SERVER__ (owner 2, no uid).
@@ -1520,8 +1525,9 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
 
     // ORBAT: groups hang under the node most of their members belong to; groups without one hang
     // under the root of their side's tree, as in TMF.
-    const under = new Map(), loose = [];
+    const under = new Map(), loose = [], respawned = [];
     for (const g of groups.values()) {
+      if (rec.groupRespawn.has(g.key)) { respawned.push(g); continue; }
       let id = null, best = 0;
       for (const [o, c] of g.nodes) if (c > best) { best = c; id = o; }
       const node = id !== null ? rec.nodes.get(id).node : rec.orbat && rec.orbat.teams.find(tm => tm.side === g.side);
@@ -1534,7 +1540,7 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
       return mean({ kids, tex: tmfTexture(node.icon), size: tmfSize(node.modifier), sizePath: node.modifier || "",
         text: node.name || "", title: node.full_name || node.name || "ORBAT" }, kids);
     };
-    const roots = rec.orbat ? rec.orbat.teams.map(build).filter(Boolean) : [];
+    const roots = [...(rec.orbat ? rec.orbat.teams.map(build).filter(Boolean) : []), ...respawned.map(g => leaf(g, null))];
     // Outside the ORBAT: per side, the closest two markers merge while everything in the merged one
     // stays within the collapse distance of its centre, as a node with an icon would.
     const lim = COLLAPSE_PX / view.scale, looseItems = loose.map(g => leaf(g, null));
@@ -1832,6 +1838,7 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
         return ["kills", '<span class="k s-EAST">Killed</span> ' + who(o.victim, o.t) + (by && by !== o.victim ? " by " + who(by, o.t) : "") + details([
           o.weapon ? "<b>" + esc(o.weapon_name || weaponName(o.weapon)) + "</b>" : "",
           o.distance !== undefined ? Math.round(o.distance) + " m" : "",
+          o.remote_control ? "remote controlled by " + who(o.remote_control, o.t) : "",
           o.credit === "last_hit" ? '<span title="The game named no killer; credited to the last hit">last hit</span>' : "",
           o.cause && !/^#(scripted|setdead)$/i.test(o.cause) ? esc(String(o.cause).replace(/^#/, "")) : "",
           o.pos ? "grid " + grid(o.pos[0], o.pos[1]) : ""])];
@@ -1897,6 +1904,7 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
       case "marker_updated": return ["markers", (o.moved || o.shape === undefined ? "Marker moved" : "Marker changed") + (markerLabel(o) ? ": " + esc(markerLabel(o)) : "")];
       case "marker_deleted": { const m = rec.markers.get(o.marker), st = m && lastAt(m.states, o.t); return ["markers", "Marker removed" + (st && st.text ? ": " + esc(st.text) : "") + (o.by ? " by " + who(o.by, o.t) : "")]; }
       case "end": return [null, '<span class="k">Mission ended</span> <span class="tag">' + esc(o.reason) + "</span>"];
+      case "end_text": return [null, '<span class="k">Ending</span> ' + esc(o.title) + (o.text ? details([esc(o.text)]) : "")];
     }
     // A record type this page does not know: show its fields as they are.
     const f = Object.entries(o).filter(([k]) => k !== "type" && k !== "t").map(([k, v]) => esc(k) + "=" + esc(typeof v === "object" ? JSON.stringify(v) : v)).join(" ");
@@ -1963,7 +1971,7 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
   // TMF ORBAT: every node lists the units and vehicles placed under it; an entity without a node
   // belongs under the root of its faction or side tree, as in TMF's briefing.
   function renderOrbat() {
-    const at = new Map(), loose = [];
+    const at = new Map(), loose = [], respawned = new Map();
     const playerSides = new Set(), playerGroups = new Set();
     if (unitFilterMode === "player-or-tmf") for (const e of rec.entities.values()) {
       if (e.kind !== "unit" || !isPlayerAt(e, t) || !stateAt(e, t)) continue;
@@ -1983,6 +1991,10 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
     for (const e of rec.entities.values()) {
       if (!visible(e)) continue;
       const sd = sideAt(e, t);
+      if (e.kind === "unit" && groupAt(e, t) && rec.groupRespawn.has(groupKey(sd, groupAt(e, t)))) {
+        const k = groupKey(sd, groupAt(e, t));
+        if (!respawned.has(k)) respawned.set(k, []); respawned.get(k).push(e); continue;
+      }
       const id = orbatAt(e, t);
       const n = id !== undefined && rec.nodes.get(id);
       const node = n ? n.node : rootFor(e);
@@ -2034,6 +2046,15 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
       const sd = team.side || "";
       const [a, n] = count(team);
       html += '<h3 class="s-' + esc(sd) + '">' + esc(teamHeading(team)) + "<span>" + a + "/" + n + " alive</span></h3>" + draw(team, sd, a + "/" + n);
+    }
+    // Groups from TMF's respawn menu, each its own root as TMF draws them.
+    if (respawned.size) {
+      html += "<h3>Respawned groups</h3>";
+      for (const list of [...respawned.values()].sort((a, b) => groupAt(a[0], t).localeCompare(groupAt(b[0], t)))) {
+        const sd = sideAt(list[0], t), g = groupAt(list[0], t), sn = shortName(sd, g);
+        html += '<h4 class="node"><span>' + esc(g) + (sn && sn !== g ? " <small>" + esc(sn) + "</small>" : "") + "</span><small>" + esc(sideName(sd)) + "</small></h4>";
+        for (const e of list.sort((x, y) => x.id - y.id)) html += unitButton(e, sd);
+      }
     }
     if (loose.length) {
       html += "<h3>Not in the ORBAT</h3>";
@@ -2314,6 +2335,7 @@ aside { display: grid; grid-template-rows: auto 1fr; min-height: 0; background: 
       row("Snapshots", h.interval ? "every " + esc(h.interval) + " s, full every " + esc(h.keyframe_interval) + " s" : "") +
       row("Length", fmtLength(rec.duration), true) +
       row("Ended", rec.end ? esc(rec.end.reason) + " at " + fmt(rec.end.t) : "no end record, the file may have been cut short") +
+      row("Ending text", rec.endText ? "<b>" + esc(rec.endText.title) + "</b>" + (rec.endText.text ? " " + esc(rec.endText.text) : "") : "") +
       row("Format", h.version !== undefined ? "version " + esc(h.version) : "", true) +
       Object.entries(h).filter(([k]) => !HEADER_KEYS.has(k)).map(([k, v]) => row(esc(k), esc(typeof v === "object" ? JSON.stringify(v) : v), true)).join("") +
       "</dl></div>";

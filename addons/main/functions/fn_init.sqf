@@ -321,6 +321,8 @@ if (aar_logChat) then {
 };
 
 true call aar_fnc_coverMap;
+aar_tmfRespawnMarkers = [];
+aar_tmfEndText = [];
 
 aar_active = true;
 diag_log format ["[AAR] recording to %1", aar_path];
