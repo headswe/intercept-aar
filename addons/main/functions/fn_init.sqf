@@ -210,13 +210,15 @@ addMissionEventHandler ["EntityRespawned", {
 
 addMissionEventHandler ["PlayerConnected", {
     params ["", "_uid", "_name", "_jip", "_owner"];
-    if (!aar_active) exitWith {};
+    // On a dedicated server the server itself "connects" as __SERVER__ (owner 2); it is not a player.
+    if (!aar_active || {_owner == 2}) exitWith {};
     ["connected", ["uid", toJSON _uid, "name", toJSON _name, "jip", toJSON _jip, "owner", toJSON _owner]] call aar_fnc_rec;
 }];
 
 addMissionEventHandler ["PlayerDisconnected", {
     params ["", "_uid", "_name", "_jip", "_owner"];
-    if (!aar_active) exitWith {};
+    // On a dedicated server the server itself "connects" as __SERVER__ (owner 2); it is not a player.
+    if (!aar_active || {_owner == 2}) exitWith {};
     ["disconnected", ["uid", toJSON _uid, "name", toJSON _name, "jip", toJSON _jip, "owner", toJSON _owner]] call aar_fnc_rec;
 }];
 

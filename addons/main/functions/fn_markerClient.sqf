@@ -19,11 +19,17 @@ aar_mc_state = {
     [_this, markerText _this, markerType _this, markerColor _this, markerShape _this, markerBrush _this,
         markerSize _this, markerDir _this, markerAlpha _this, getMarkerPos _this, markerPolyline _this, markerChannel _this]
 };
-// Channels 1 and up: user markers off Global (0); script-made markers have -1.
+// Channels 1 and up: user markers off Global (0); script-made markers have -1. Only changes are
+// sent: map mods can raise MarkerUpdated several times a frame without changing anything (seen
+// 2026-12-19: 40 identical updates per player marker), so the last state sent is kept per marker.
+aar_mc_sent = createHashMap;
 aar_mc_send = {
     params ["_kind", "_marker"];
-    if (markerChannel _marker < 1) exitWith {};
-    [_kind, _marker call aar_mc_state, CBA_missionTime] remoteExecCall ["aar_fnc_marker", 2];
+    if (markerChannel _marker < 1 && {!(_marker in aar_mc_sent)}) exitWith {};
+    private _state = _marker call aar_mc_state;
+    if (_kind == "updated" && {aar_mc_sent getOrDefault [_marker, []] isEqualTo _state}) exitWith {};
+    if (_kind == "deleted") then { aar_mc_sent deleteAt _marker } else { aar_mc_sent set [_marker, _state] };
+    [_kind, _state, CBA_missionTime] remoteExecCall ["aar_fnc_marker", 2];
 };
 
 addMissionEventHandler ["MarkerCreated", {

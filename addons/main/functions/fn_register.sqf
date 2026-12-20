@@ -30,7 +30,8 @@ _obj setVariable ["aar_id", _id];
 
 private _isUnit = _kind isEqualTo "unit";
 private _class = typeOf _obj;
-private _side = str side _obj;
+// A unit's side is its group's: "side" of an ACE-unconscious (captive) unit is CIV.
+private _side = str ([side _obj, side group _obj] select (_isUnit && {!isNull group _obj}));
 private _group = if (_isUnit && {!isNull group _obj}) then { groupId group _obj } else { "" };
 private _uid = if (isPlayer _obj) then { getPlayerUID _obj } else { "" };
 // [object, kind, group, side, uid, last snapshot state, [TMF faction, role]]
